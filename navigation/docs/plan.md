@@ -1,128 +1,111 @@
 # Plan — Navigation
 
-Broad coverage map for a staff-level interview on state estimation: VIO/VINS, SLAM, sensor fusion and filtering. Scope is **estimation**, not learned perception — no object detection or segmentation.
+Staff-level interview prep on state estimation: INS, sensor fusion, filtering, VIO.
+Scope is **estimation**, not learned perception.
 
-This is a *coverage* list, deliberately without hours or ordering. It answers "what must I be able to discuss", not "what do I build next".
+How this plan is used:
+
+- **Ordered**, not a coverage list. Each block depends only on the blocks above it.
+- **Formulas and what to do with them.** No derivations unless the structure *is* the answer.
+- ROS and practical ties are handled per block as we build, not planned here.
+- Trimmed to the absolute must. What was dropped is listed at the bottom, so nothing
+  is lost silently — it can be pulled back in if time allows.
+
+**34 blocks.**
 
 ---
 
-## M1 — Estimation foundations
+## N1 — Foundations
 
-| # | Topic |
-|---|---|
-| M1.1 | Bayes filter as the general recursion; where everything else is a special case |
-| M1.2 | Gaussians: conditioning, marginalisation, the two forms of the product |
-| M1.3 | Least squares, weighted and nonlinear; normal equations |
-| M1.4 | MAP vs MMSE vs ML, and when they coincide |
-| M1.5 | Covariance form vs information form, and why the latter is the bridge to factor graphs |
-| M1.6 | Fisher information and the Cramér-Rao bound as a floor on achievable accuracy |
+| # | Topic | was |
+|---|---|---|
+| N1.1 | Frames and notation: body / IMU / camera / NED, the `T_ab` convention | M9.5 |
+| N1.2 | Gaussian conditioning and marginalisation — the two result formulas | M1.2 |
+| N1.3 | Bayes filter recursion: predict/update in two lines | M1.1 |
+| N1.4 | Covariance form vs information form: `Λ = P⁻¹`, `η = Λμ` | M1.5 |
 
-## M2 — Linear Kalman filter
+## N2 — Linear Kalman filter
 
-| # | Topic |
-|---|---|
-| M2.1 | Gain derivation, and the two routes to it (minimise posterior covariance; product of Gaussians) |
-| M2.2 | Predict/update cycle; Joseph form and numerical symmetry |
-| M2.3 | Process vs measurement noise, and what tuning each one actually does |
-| M2.4 | Steady-state behaviour and the analytic gain |
-| M2.5 | Observability matrix, rank, and unobservable states |
-| M2.6 | Steady-state and information-filter variants |
+| # | Topic | was |
+|---|---|---|
+| N2.1 | The five KF equations; Joseph form | M2.2 |
+| N2.2 | `Q` and `R`: what tuning each one actually does | M2.3 |
+| N2.3 | Observability matrix, rank, unobservable states | M2.5 |
 
-## M3 — Nonlinear & manifold estimation
+## N3 — Manifold toolkit
 
-| # | Topic |
-|---|---|
-| M3.1 | EKF, linearisation error, and where it bites |
-| M3.2 | Error-state / indirect EKF — why estimate the error rather than the state |
-| M3.3 | UKF and sigma points; when it's worth the cost |
-| M3.4 | Particle filters, and the regimes that justify them |
-| M3.5 | SO(3)/SE(3): exp, log, right vs left perturbation, `J_r`, Adjoint |
-| M3.6 | Quaternions: Hamilton vs JPL, double cover, 3-DOF error on a 4-vector |
-| M3.7 | Invariant EKF: group-affine condition, invariant error, log-linear dynamics |
+Must come before any nonlinear filter.
 
-## M4 — Inertial sensing & INS
+| # | Topic | was |
+|---|---|---|
+| N3.1 | SO(3)/SE(3): hat, exp, log, right perturbation, `J_r`, Adjoint | M3.5 |
+| N3.2 | Quaternions: Hamilton convention, 3-DOF error on a 4-vector | M3.6 |
 
-| # | Topic |
-|---|---|
-| M4.1 | IMU error model: white noise plus random-walk bias; scale factor and misalignment |
-| M4.2 | Allan variance and reading a datasheet into filter parameters |
-| M4.3 | Strapdown propagation of attitude, velocity, position |
-| M4.4 | Gravity model, and Earth-rate/Coriolis terms — when they matter and when they don't |
-| M4.5 | Dead-reckoning error growth: accel bias `~½bt²`, gyro bias `~⅙gεt³` |
-| M4.6 | Initialisation: static levelling, gyrocompassing, in-motion alignment |
-| M4.7 | ZUPT and other motion constraints |
+## N4 — Nonlinear filtering
 
-## M5 — Aiding sensors
+| # | Topic | was |
+|---|---|---|
+| N4.1 | EKF: Jacobians, and where linearisation bites | M3.1 |
+| N4.2 | Error-state EKF: the structure, and why estimate the error | M3.2 |
 
-| # | Topic |
-|---|---|
-| M5.1 | GNSS: pseudoranges, DOP, RTK and carrier phase, multipath, latency |
-| M5.2 | Barometer: ISA model, drift with weather, height-above-takeoff vs MSL |
-| M5.3 | Magnetometer: hard/soft iron, calibration, and why it's unreliable on a powered airframe |
-| M5.4 | Lidar and radar: scan matching, ICP/NDT, Doppler velocity |
-| M5.5 | Optical flow and downward-camera velocity; height coupling |
-| M5.6 | Range/altimeter sensors, wheel odometry, air data |
-| M5.7 | Sensor characterisation: turning a spec sheet into an honest `R` |
+## N5 — IMU and INS
 
-## M6 — Fusion architectures & VIO
+| # | Topic | was |
+|---|---|---|
+| N5.1 | IMU error model; datasheet noise density → `Q` | M4.1, M4.2 |
+| N5.2 | Strapdown propagation of attitude, velocity, position | M4.3 |
+| N5.3 | Dead-reckoning error growth: accel bias `~½bt²`, gyro bias `~⅙gεt³` | M4.5 |
+| N5.4 | Initialisation by static levelling | M4.6 |
 
-| # | Topic |
-|---|---|
-| M6.1 | Loose vs tight coupling, and what loose coupling throws away |
-| M6.2 | Filter vs smoother; fixed-lag as the middle ground |
-| M6.3 | Cascaded estimators and the correlations they hide |
-| M6.4 | Delayed, out-of-sequence and multi-rate measurements |
-| M6.5 | MSCKF: sliding-window visual update, nullspace projection, QR compression |
-| M6.6 | Optimisation-based VIO (VINS-Mono/OKVIS style): windows, keyframes, marginalisation priors |
-| M6.7 | IMU preintegration on the manifold, with bias correction |
-| M6.8 | VIO initialisation and scale recovery; monocular vs stereo |
-| M6.9 | Centralised vs federated/distributed fusion |
+## N6 — Aiding sensors
 
-## M7 — Smoothing, factor graphs & SLAM
+| # | Topic | was |
+|---|---|---|
+| N6.1 | GNSS: position/velocity fix, DOP, latency | M5.1 |
+| N6.2 | Barometer: ISA model, height above takeoff | M5.2 |
+| N6.3 | Magnetometer: hard/soft iron, why it lies on a powered airframe | M5.3 |
+| N6.4 | Delayed, out-of-sequence and multi-rate measurements | M6.4 |
+| N6.5 | Loose vs tight coupling, and what loose coupling throws away | M6.1 |
 
-| # | Topic |
-|---|---|
-| M7.1 | Factor-graph formulation; relationship to bundle adjustment |
-| M7.2 | Variable elimination, ordering, fill-in; sparse Cholesky |
-| M7.3 | Incremental smoothing (iSAM-style); fixed-lag vs full batch |
-| M7.4 | Pose-graph SLAM and relative-pose constraints |
-| M7.5 | Loop-closure detection: bag-of-words, learned place recognition, geometric verification |
-| M7.6 | Relocalisation and map reuse |
-| M7.7 | Map representation and management: landmarks, occupancy, TSDF, submaps |
-| M7.8 | Drift, global consistency, and what loop closure does to the covariance |
+## N7 — Consistency and integrity
 
-## M8 — Observability, consistency & integrity
+The staff-level differentiator. Not optional.
 
-| # | Topic |
-|---|---|
-| M8.1 | What's observable: monocular vs stereo VIO, GNSS-aided, the unobservable directions in each |
-| M8.2 | Gauge freedom and how it shows up in a filter versus a smoother |
-| M8.3 | NEES, chi-square bounds, Monte Carlo consistency testing |
-| M8.4 | Over- and under-confidence, and why an honest covariance is the whole product |
-| M8.5 | First-estimates Jacobians; spurious information along unobservable directions |
-| M8.6 | Innovation gating, Mahalanobis tests, and the threshold trade-off |
-| M8.7 | Fault detection and exclusion; GNSS spoofing and jamming |
-| M8.8 | Protection levels and integrity monitoring |
-| M8.9 | Degraded modes, sensor dropout, divergence detection and recovery |
+| # | Topic | was |
+|---|---|---|
+| N7.1 | Innovation gating, Mahalanobis test, threshold trade-off | M8.6 |
+| N7.2 | NEES, chi-square bounds, honest vs over-confident covariance | M8.3, M8.4 |
+| N7.3 | First-estimates Jacobians; spurious information along unobservable directions | M8.5 |
+| N7.4 | Degraded modes, sensor dropout, divergence detection and recovery | M8.9 |
 
-## M9 — Calibration, timing & systems
+## N8 — VIO and smoothing, minimum viable
 
-| # | Topic |
-|---|---|
-| M9.1 | Camera–IMU extrinsics and time offset; what each motion profile makes observable |
-| M9.2 | Online vs offline calibration; putting calibration parameters in the state |
-| M9.3 | Hardware sync vs software timestamps; exposure midpoint; clock drift |
-| M9.4 | Rolling-shutter effects and compensation |
-| M9.5 | Coordinate frames end to end: body, IMU, camera optical, ENU/NED, map/odom/base_link |
-| M9.6 | Compute budgets on embedded hardware; latency vs accuracy; determinism |
-| M9.7 | Log, replay and regression testing of an estimator |
-| M9.8 | Evaluation: ATE/RPE, and benchmark datasets (EuRoC, TUM-VI, KITTI) |
+| # | Topic | was |
+|---|---|---|
+| N8.1 | Filter vs smoother; fixed-lag as the middle ground | M6.2 |
+| N8.2 | IMU preintegration: what it gives you (result, not derivation) | M6.7 |
+| N8.3 | MSCKF: sliding window, nullspace projection — concept level | M6.5 |
+| N8.4 | Factor graphs and their relation to bundle adjustment | M7.1 |
+| N8.5 | Pose graph; what loop closure does to the covariance | M7.4, M7.8 |
+| N8.6 | VIO observability: mono vs stereo, the unobservable directions in each | M8.1 |
+
+## N9 — Cheap high-yield answers
+
+One short block each.
+
+| # | Topic | was |
+|---|---|---|
+| N9.1 | Camera–IMU extrinsics and time offset: what motion makes them observable | M9.1 |
+| N9.2 | VIO initialisation and scale recovery | M6.8 |
+| N9.3 | UKF vs EKF: when it is worth the cost | M3.3 |
+| N9.4 | ATE/RPE and the benchmark datasets | M9.8 |
 
 ---
 
 ## The five questions behind most deep probes
 
-Whichever topic an interviewer opens with, staff-level follow-ups usually reduce to one of these. Worth being able to answer each for every module above.
+Whichever topic an interviewer opens with, staff-level follow-ups usually reduce to
+one of these. Worth being able to answer each for every block above.
 
 1. **What's observable here, and what isn't?**
 2. **What's the degenerate case, and how would you detect it?**
@@ -132,4 +115,18 @@ Whichever topic an interviewer opens with, staff-level follow-ups usually reduce
 
 ---
 
-*Next step: decide which of M1–M9 are essential versus extra, then cost and order them.*
+## Deliberately dropped
+
+Kept here so the cut is visible, not forgotten.
+
+| Area | Dropped |
+|---|---|
+| Foundations | least squares and normal equations; MAP vs MMSE vs ML; Fisher information and the Cramér–Rao bound |
+| Kalman filter | gain derivation; steady-state gain; steady-state and information-filter variants |
+| Nonlinear | particle filters; invariant EKF (group-affine, log-linear dynamics) |
+| INS | gravity model, Earth-rate and Coriolis terms; gyrocompassing and in-motion alignment; ZUPT |
+| Aiding | RTK and carrier phase; lidar and radar scan matching, ICP/NDT; optical flow; range sensors, wheel odometry, air data; turning a spec sheet into an honest `R` |
+| Fusion | cascaded estimators; centralised vs federated fusion; optimisation-based VIO internals (VINS-Mono/OKVIS marginalisation priors) |
+| SLAM | variable elimination and ordering, sparse Cholesky; incremental smoothing (iSAM); loop-closure detection and place recognition; relocalisation and map reuse; map representations (occupancy, TSDF, submaps) |
+| Integrity | gauge freedom; GNSS spoofing and jamming; protection levels and integrity monitoring |
+| Systems | online vs offline calibration; hardware sync and clock drift; rolling shutter; compute budgets and determinism; log, replay and regression testing |
