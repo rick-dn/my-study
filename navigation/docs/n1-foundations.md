@@ -35,12 +35,12 @@ $$p^a = R_{ab}\,p^b + t_{ab}$$
 
 Same thing in homogeneous coordinates, which is why $SE(3)$ is useful:
 
-$$
+```math
 \begin{bmatrix} p^a \\ 1 \end{bmatrix}
 =
 \underbrace{\begin{bmatrix} R_{ab} & t_{ab} \\ 0^\top & 1 \end{bmatrix}}_{T_{ab}}
 \begin{bmatrix} p^b \\ 1 \end{bmatrix}
-$$
+```
 
 **Compose** (chain two hops, inner index cancels):
 
@@ -91,14 +91,14 @@ the Gaussian over the first block alone — either by **throwing the second away
 
 Starting point, the joint:
 
-$$
+```math
 \begin{bmatrix} x \\ y \end{bmatrix}
 \sim
 \mathcal{N}\!\left(
 \begin{bmatrix} \mu_x \\ \mu_y \end{bmatrix},
 \begin{bmatrix} \Sigma_{xx} & \Sigma_{xy} \\ \Sigma_{yx} & \Sigma_{yy} \end{bmatrix}
 \right)
-$$
+```
 
 ### Transform 1 — marginalise (discard $y$)
 
