@@ -47,7 +47,8 @@ set(PROGRAMS
         src/basics/smart_pointers_1.cpp
         src/basics/smart_pointers_2.cpp
         src/basics/smart_pointers_3.cpp
-        src/basics/smart_pointers_4.cpp)
+        src/basics/smart_pointers_4.cpp
+        src/basics/smart_pointers_5.cpp)
 
 foreach(src ${PROGRAMS})
     get_filename_component(name ${src} NAME_WE)   # day6_raii.cpp -> day6_raii

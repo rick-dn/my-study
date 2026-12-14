@@ -267,5 +267,103 @@ N1.2, now doing the *opposite* job. The two forms swap which operation is free:
 
 ---
 
+## N1 on a drone — where every symbol above actually sits
+
+The **state** is the smallest set of physical quantities you must know *now* to
+predict where the drone goes next: position, velocity, attitude, gyro bias and
+accel bias. It is not a snapshot of sensor readings — readings come and go, the
+state persists. The IMU is an **input** that pushes the state forward; GPS, baro
+and camera are **measurements** that pull it back. That tug-of-war, with the
+uncertainty growing on every push and shrinking on every pull, is the whole of
+navigation, and every symbol in N1.2 and N1.3 is a label on one arrow of it.
+
+```
+                        ┌────────────────────────────────────────┐
+                        │                                        │
+                        ▼                                        │
+            ┌─────────────────────────────┐                      │
+            │  STATE ESTIMATE       μ_x   │                      │
+            │                             │                      │
+            │    position                 │                      │
+            │    velocity                 │                      │
+            │    attitude                 │                      │
+            │    gyro bias                │                      │
+            │    accel bias               │                      │
+            │                             │                      │
+            │  UNCERTAINTY        Σ_xx    │                      │
+            │    variance of each         │                      │
+            │    + their correlations     │                      │
+            └──────────────┬──────────────┘                      │
+                           │                                     │
+   ┌──────────────┐        │                                     │
+   │     IMU      │  u_k   │                                     │
+   │ angular rate ├───────►│                                     │
+   │ specific     │        │                                     │
+   │   force      │        ▼                                     │
+   └──────────────┘ ┌─────────────────────────────┐              │
+                    │  PREDICT                    │              │
+                    │                             │              │
+                    │  in    μ_x, Σ_xx, u_k       │              │
+                    │  does  motion model         │              │
+                    │          p(x_k | x_k-1,u_k) │              │
+                    │  out   p̄(x_k)               │              │
+                    │          μ_x moved          │              │
+                    │          Σ_xx inflated      │              │
+                    └──────────────┬──────────────┘              │
+                                   │                             │
+   ┌──────────────┐                │                             │
+   │     GPS      │                │                             │
+   │ position fix │                │                             │
+   │              │                │                             │
+   │     BARO     │       z_k      │                             │
+   │ pressure     ├───────────────►│                             │
+   │   altitude   │                │                             │
+   │              │                │                             │
+   │    CAMERA    │                │                             │
+   │ feature      │                ▼                             │
+   │   bearings   │  ┌──────────────────────────────┐            │
+   └──────────────┘  │  UPDATE                      │            │
+                     │                              │            │
+                     │  predicted reading    μ_y    │            │
+                     │    from p(z_k | x_k)         │            │
+                     │                              │            │
+                     │  innovation      z_k − μ_y   │            │
+                     │  innov. cov        S = Σ_yy  │            │
+                     │  cross-cov           Σ_xy    │            │
+                     │                              │            │
+                     │  gain        K = Σ_xy S⁻¹    │            │
+                     │                              │            │
+                     │  out   μ_x + K(z_k − μ_y)    │            │
+                     │        Σ_xx − K Σ_yx         │            │
+                     └──────────────┬───────────────┘            │
+                                    │                            │
+                                    ├────────────────────────────┘
+                                    │
+                                    ▼
+                      ┌─────────────────────────────┐
+                      │  CONTROLLER / GUIDANCE      │
+                      │                             │
+                      │  in    μ_x                  │
+                      │          position           │
+                      │          velocity           │
+                      │          attitude           │
+                      └─────────────────────────────┘
+```
+
+Three things the diagram makes visible that the formulas do not:
+
+- **$K$ is a ratio, not a tuning knob.** $\Sigma_{xy}S^{-1}$ is *how much the state co-varies with the reading*, divided by *how uncertain the reading is*. Large $K$ means trust the sensor; small $K$ means trust the prediction.
+- **$\Sigma_{xy}$ is the gatekeeper.** A state with zero cross-covariance to $z_k$ gets zero correction. Gyro bias is correctable at all only because integrating it tilts attitude, which moves predicted position, which puts a non-zero entry in $\Sigma_{xy}$ against a GPS fix.
+- **The `out` row is exactly N1.2's conditioning formula**, once PREDICT has set up $\mu_x$ and $\Sigma_{xx}$.
+
+Notation carried forward: $\Sigma_{xx}$ here is what N2 onward calls $P$ — same
+object, Kalman convention. The IMU appears as $u_k$ and never as $z_k$.
+
+**N1.4 does not appear on this diagram.** Nothing in the live loop uses the
+information form; it is the fork to the smoother. It is kept in N1 for now but
+belongs beside the factor graph in N8.
+
+---
+
 *Next: [N2 — Linear Kalman filter](n2-kalman.md). N2.1 is N1.2's conditioning
 formula with the KF names attached, so it should follow with no new ideas.*

@@ -63,7 +63,9 @@ struct Esc
 // hand sole ownership to the caller.
 std::unique_ptr<Esc> makeEsc(int id)
 {
-    // TODO (1 line)
+    std::unique_ptr<Esc> esc = std::make_unique<Esc>(id);
+    
+    return esc;
 }
 
 // ---- STATION 2: constructor (review: storing a shared_ptr) ----------
@@ -73,7 +75,7 @@ class Navigator
 {
 public:
     Navigator(std::shared_ptr<Gps> gps)
-        : /* TODO (1 line): initialise gps_ */
+        : gps_(std::move(gps))
     {}
 
 private:
@@ -91,6 +93,7 @@ public:
         // STATION 4: get a temporary shared_ptr called g from watched_
         // (it will be empty if the Gps no longer exists)
         // TODO (1 line)
+        std::shared_ptr g = watched_.lock();
 
         if (g) { std::cout << "  monitor: " << g->name << " ok, "
                            << g->sats << " sats\n"; }
@@ -101,6 +104,7 @@ private:
     // STATION 3: Requirement: watch the Gps WITHOUT owning it, so the
     // monitor never keeps it alive.
     // TODO (1 line): declare the member watched_
+    std::weak_ptr<Gps> watched_;
 };
 
 int main()
@@ -111,6 +115,8 @@ int main()
     // ---- STATION 5 (review: make_shared) ----------------------------
     // Requirement: create `gps`, a shared Gps named "u-blox" with 12 sats.
     // TODO (1 line)
+
+    std::shared_ptr<Gps> gps = std::make_shared<Gps>("u-blox", 12);
 
     Monitor mon(gps);
     {
