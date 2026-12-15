@@ -209,38 +209,95 @@ is diagnosed at the rate loop first.
 |---|---|
 | $\mathbf{q}$ | current attitude, body from world |
 | $\mathbf{q}_{sp}$ | commanded attitude |
-| $\mathbf{q}_e$ | attitude error |
+| $\mathbf{q}_e$ | attitude error, as a rotation |
+| $q_{e,w}$ | scalar part of $\mathbf{q}_e$ |
+| $\mathbf{q}_{e,xyz}$ | vector part of $\mathbf{q}_e$ |
 | $\boldsymbol{\theta}_e$ | error as an axis-angle vector, rad |
 
-The error is a rotation, not a subtraction:
+### The error is a rotation, not a subtraction
 
-$$\mathbf{q}_e = \mathbf{q}_{sp} \otimes \mathbf{q}^{-1}, \qquad \boldsymbol{\theta}_e = 2\,\operatorname{sign}(q_{e,w})\,\mathbf{q}_{e,xyz}$$
+Attitude is not a quantity you can subtract. Two orientations differ by a
+*rotation*: the one that would carry the vehicle from where it is to where it was
+asked to be. So the error is formed by composing the setpoint with the inverse of
+the current attitude —
 
-and the controller is **proportional only**:
+$$\mathbf{q}_e = \mathbf{q}_{sp} \otimes \mathbf{q}^{-1}$$
+
+— and $\mathbf{q}_e$ answers the question "which single rotation remains?" It is
+identity when the vehicle is where it should be.
+
+A quaternion is not yet a command, though. The rate loop below wants a vector in
+rad/s, so the error rotation has to be reduced to an axis and an angle. For a unit
+quaternion the vector part carries the axis scaled by $\sin(\theta/2)$, so for the
+small errors a stabilised loop actually sees, doubling the vector part recovers the
+angle directly:
+
+$$\boldsymbol{\theta}_e = 2\,\mathrm{sign}(q_{e,w})\,\mathbf{q}_{e,xyz}$$
+
+The direction of $\boldsymbol{\theta}_e$ is the axis to rotate about; its magnitude
+is how far, in radians. That is exactly the shape of a body-rate command, which is
+why the conversion is this cheap — three multiplies, no trigonometry, no matrix.
+
+The $\mathrm{sign}(q_{e,w})$ factor exists because $\mathbf{q}$ and $-\mathbf{q}$
+are the same orientation, so every error has two representations: the short way
+round and the long way round. Taking the sign of the scalar part selects the
+hemisphere containing the short one. Omit it and the vehicle will occasionally
+decide that the way to correct a $60°$ heading error is to rotate $300°$ the other
+way — a spectacular and entirely avoidable failure.
+
+### The controller
+
+Having reduced the error to a vector, the controller is **proportional only**:
 
 $$\boldsymbol{\omega}_{sp} = K_{p,att}\,\boldsymbol{\theta}_e$$
 
-Three questions this invites, with their answers:
+A single gain, and nothing else. This surprises people who expect symmetry with
+the rate loop below, and the three questions it invites are reliable interview
+material.
 
-**Why no I term?** The plant from rate to angle *is* an integrator —
-$\dot{\boldsymbol{\theta}} = \boldsymbol{\omega}$. The loop already has integral
-action in the plant, so steady-state angle error is zero without one. Adding I
-here supplies a second integrator, which costs $90°$ of phase and winds up during
-any rate-limited manoeuvre.
+**Why no I term?** Because the plant already contains one. The relationship
+between the rate loop's output and this loop's measurement is
+$\dot{\boldsymbol{\theta}} = \boldsymbol{\omega}$ — hold a constant rate and the
+angle ramps without bound. By A1.2's argument, steady-state error survives only
+where the plant needs a standing input to hold a standing output, and an
+integrating plant does not: zero rate holds any angle indefinitely. The error
+integrates itself away, so there is nothing for an I term to fix. Adding one
+anyway stacks a second integrator in series, costing a further $90°$ of phase at
+every frequency, and it winds up through any manoeuvre where the rate limit, not
+the gain, is what is holding the vehicle back.
 
-**Why no D term?** The derivative of angle error is rate error, and the loop below
-already acts on that. D here would duplicate the rate loop's P term.
+**Why no D term?** Because the loop below already is one. The derivative of angle
+error is rate error, and the rate loop's proportional term acts on precisely that.
+A D term here would be a second, slower, noisier copy of a job already being done
+one level down at $400$ Hz with an unfiltered gyro. The cascade's division of
+labour makes it redundant.
 
-**Why a quaternion rather than Euler angles?** Euler error is only valid for small
-angles, decomposes differently depending on sequence, and has a singularity at
-$\pm90°$ pitch. The quaternion error is one rotation about one axis, valid to
-$180°$, which is what makes large-angle recovery and inverted flight work. The
-$\operatorname{sign}(q_{e,w})$ term picks the short way round — without it the
-aircraft will occasionally choose the $300°$ rotation.
+**Why a quaternion rather than Euler angles?** Three reasons, in increasing order
+of seriousness. Euler error is a valid approximation only for small angles.
+It decomposes differently depending on the rotation sequence, so roll-pitch-yaw
+and yaw-pitch-roll disagree about the same physical error. And it is singular at
+$\pm90°$ pitch, where roll and yaw become the same axis and the error is
+undefined. The quaternion formulation has none of these: one rotation about one
+axis, well-defined out to $180°$, which is what makes large-angle recovery,
+aggressive flips and inverted flight representable at all. A controller that can
+only describe small errors cannot recover from large ones.
 
-$K_{p,att}$ is a time constant in disguise: $\boldsymbol{\omega}_{sp} = K_p
-\boldsymbol{\theta}_e$ closes the angle error with time constant $1/K_p$. At
-$K_p = 6$, that is 170 ms.
+### Reading the gain
+
+$K_{p,att}$ looks like a gain but behaves as a time constant. Since
+$\boldsymbol{\omega}_{sp} = K_p\,\boldsymbol{\theta}_e$ and
+$\dot{\boldsymbol{\theta}} = \boldsymbol{\omega}$, the closed loop is
+$\dot{\boldsymbol{\theta}}_e = -K_p\,\boldsymbol{\theta}_e$: a first-order decay
+with time constant $1/K_p$. At $K_p = 6$, attitude error falls to a third of its
+value every 170 ms.
+
+That is a useful thing to be able to say, because it converts a tuning parameter
+into a statement about behaviour. It also makes the nesting condition checkable by
+inspection: a 170 ms attitude response needs a rate loop settling in well under
+40 ms, and sits comfortably inside a velocity loop responding over roughly a
+second. Each level's time constant should be a factor of several from its
+neighbours, and if two of them collide, the loops fight — which is one of the
+oscillation signatures in a3.
 
 ---
 
