@@ -278,83 +278,73 @@ uncertainty growing on every push and shrinking on every pull, is the whole of
 navigation, and every symbol in N1.2 and N1.3 is a label on one arrow of it.
 
 ```
-                        ┌────────────────────────────────────────┐
-                        │                                        │
-                        ▼                                        │
-            ┌─────────────────────────────┐                      │
-            │  STATE ESTIMATE       μ_x   │                      │
-            │                             │                      │
-            │    position                 │                      │
-            │    velocity                 │                      │
-            │    attitude                 │                      │
-            │    gyro bias                │                      │
-            │    accel bias               │                      │
-            │                             │                      │
-            │  UNCERTAINTY        Σ_xx    │                      │
-            │    variance of each         │                      │
-            │    + their correlations     │                      │
-            └──────────────┬──────────────┘                      │
-                           │                                     │
-   ┌──────────────┐        │                                     │
-   │     IMU      │  u_k   │                                     │
-   │ angular rate ├───────►│                                     │
-   │ specific     │        │                                     │
-   │   force      │        ▼                                     │
-   └──────────────┘ ┌─────────────────────────────┐              │
-                    │  PREDICT                    │              │
-                    │                             │              │
-                    │  in    μ_x, Σ_xx, u_k       │              │
-                    │  does  motion model         │              │
-                    │          p(x_k | x_k-1,u_k) │              │
-                    │  out   p̄(x_k)               │              │
-                    │          μ_x moved          │              │
-                    │          Σ_xx inflated      │              │
-                    └──────────────┬──────────────┘              │
-                                   │                             │
-   ┌──────────────┐                │                             │
-   │     GPS      │                │                             │
-   │ position fix │                │                             │
-   │              │                │                             │
-   │     BARO     │       z_k      │                             │
-   │ pressure     ├───────────────►│                             │
-   │   altitude   │                │                             │
-   │              │                │                             │
-   │    CAMERA    │                │                             │
-   │ feature      │                ▼                             │
-   │   bearings   │  ┌──────────────────────────────┐            │
-   └──────────────┘  │  UPDATE                      │            │
-                     │                              │            │
-                     │  predicted reading    μ_y    │            │
-                     │    from p(z_k | x_k)         │            │
-                     │                              │            │
-                     │  innovation      z_k − μ_y   │            │
-                     │  innov. cov        S = Σ_yy  │            │
-                     │  cross-cov           Σ_xy    │            │
-                     │                              │            │
-                     │  gain        K = Σ_xy S⁻¹    │            │
-                     │                              │            │
-                     │  out   μ_x + K(z_k − μ_y)    │            │
-                     │        Σ_xx − K Σ_yx         │            │
-                     └──────────────┬───────────────┘            │
-                                    │                            │
-                                    ├────────────────────────────┘
-                                    │
-                                    ▼
-                      ┌─────────────────────────────┐
-                      │  CONTROLLER / GUIDANCE      │
-                      │                             │
-                      │  in    μ_x                  │
-                      │          position           │
-                      │          velocity           │
-                      │          attitude           │
-                      └─────────────────────────────┘
+                      ┌─────────────────────────────────┐
+                      │  STATE ESTIMATE                 │◄────────┐
+                      │                                 │         │
+                      │   μ_x    best estimate of       │         │
+                      │            position             │         │
+                      │            velocity             │         │
+                      │            attitude             │         │
+                      │            gyro bias            │         │
+                      │            accel bias           │         │
+                      │                                 │         │
+                      │   Σ_xx   uncertainty in each    │         │
+                      │            + their correlations │         │
+                      └────────────────┬────────────────┘         │
+                                       │                          │
+                              prior Gaussian                      │
+                                       │                          │
+                                       ▼                          │
+    ┌────────────────┐  ┌─────────────────────────────────┐       │
+    │      IMU       │  │  PREDICT                        │       │
+    │                │  │                                 │       │
+    │  angular rate  │  │  in    prior Gaussian           │       │
+    │  specific      ├─►│          and  u_k               │       │
+    │    force       │  │  does  motion model             │       │
+    │                │  │          p(x_k | x_k-1 , u_k)   │       │
+    │          u_k   │  │  out   ONE Gaussian  p̄(x_k)     │       │
+    └────────────────┘  │          mean  μ_x   moved      │       │
+                        │          cov   Σ_xx  inflated   │       │
+                        └────────────────┬────────────────┘       │
+                                         │                        │
+                              predicted Gaussian                  │
+                                         │                        │
+                                         ▼                        │
+    ┌────────────────┐  ┌─────────────────────────────────┐       │
+    │  GPS           │  │  UPDATE                         │       │
+    │   position fix │  │                                 │       │
+    │                │  │  in    predicted Gaussian       │       │
+    │  BARO          │  │          and  z_k               │       │
+    │   pressure     ├─►│                                 │       │
+    │     altitude   │  │  does  μ_y = predicted reading, │       │
+    │                │  │              from p(z_k | x_k)  │       │
+    │  CAMERA        │  │        S   = Σ_yy               │       │
+    │   feature      │  │        K   = Σ_xy S⁻¹           │       │
+    │     bearings   │  │                                 │       │
+    │                │  │  out   ONE Gaussian             │       │
+    │          z_k   │  │          mean  μ_x + K(z_k−μ_y) │       │
+    └────────────────┘  │          cov   Σ_xx − K Σ_yx    │       │
+                        └────────────────┬────────────────┘       │
+                                         │                        │
+                                         ├────────────────────────┘
+                                         │   becomes the new
+                                         │   STATE ESTIMATE
+                                         ▼
+                        ┌─────────────────────────────────┐
+                        │  CONTROLLER / GUIDANCE          │
+                        │                                 │
+                        │  in    μ_x                      │
+                        │          position               │
+                        │          velocity               │
+                        │          attitude               │
+                        └─────────────────────────────────┘
 ```
 
 Three things the diagram makes visible that the formulas do not:
 
 - **$K$ is a ratio, not a tuning knob.** $\Sigma_{xy}S^{-1}$ is *how much the state co-varies with the reading*, divided by *how uncertain the reading is*. Large $K$ means trust the sensor; small $K$ means trust the prediction.
 - **$\Sigma_{xy}$ is the gatekeeper.** A state with zero cross-covariance to $z_k$ gets zero correction. Gyro bias is correctable at all only because integrating it tilts attitude, which moves predicted position, which puts a non-zero entry in $\Sigma_{xy}$ against a GPS fix.
-- **The `out` row is exactly N1.2's conditioning formula**, once PREDICT has set up $\mu_x$ and $\Sigma_{xx}$.
+- **Every box outputs one Gaussian, never a pair of separate numbers.** The two lines under each `out` are the mean and the covariance *of the same belief* — they always travel together, and UPDATE's pair is exactly N1.2's conditioning formula once PREDICT has set up $\mu_x$ and $\Sigma_{xx}$.
 
 Notation carried forward: $\Sigma_{xx}$ here is what N2 onward calls $P$ — same
 object, Kalman convention. The IMU appears as $u_k$ and never as $z_k$.
