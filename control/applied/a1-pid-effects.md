@@ -1,185 +1,177 @@
 # A1 — PID: the equation, then the effects
 
-One controller, built one term at a time. Every equation is anchored to a single
-concrete loop — **multirotor altitude hold** — so no symbol stays abstract.
+Three parts. **Part 1** is the controller as mathematics — scalars only, nothing
+physical. **Part 2** is what the gains do to a response. **Part 3** puts it on an
+airframe.
+
+**Part 1 — Theory**
 
 - [A1.1 The loop and the error](#a11--the-loop-and-the-error)
 - [A1.2 The P term](#a12--the-p-term)
 - [A1.3 The I term](#a13--the-i-term)
 - [A1.4 The D term](#a14--the-d-term)
-- [A1.5 The three together, and what you actually write per tick](#a15--the-three-together-and-what-you-actually-write-per-tick)
-- [A1.6 What each gain does — the effects table](#a16--what-each-gain-does--the-effects-table)
-- [A1.7 The three fixes they will ask about](#a17--the-three-fixes-they-will-ask-about)
-- [A1.8 Feedforward: the term that is not PID](#a18--feedforward-the-term-that-is-not-pid)
-- [The same loop on a real airframe](#the-same-loop-on-a-real-airframe)
+- [A1.5 The sum, and the discrete form](#a15--the-sum-and-the-discrete-form)
+
+**Part 2 — Effects**
+
+- [A1.6 What each gain does](#a16--what-each-gain-does)
+- [A1.7 The three fixes](#a17--the-three-fixes)
+- [A1.8 Feedforward](#a18--feedforward)
+
+**Part 3 — On an airframe**
+
+- [A1.9 The same loop, flown](#a19--the-same-loop-flown)
 
 ---
 
+# Part 1 — Theory
+
 ## A1.1 — The loop and the error
 
-**Goal:** given a commanded value and a measured value, output a single actuator
-command that drives the second toward the first.
+**Goal:** given a setpoint and a measurement, output a scalar command that drives
+the measurement toward the setpoint.
 
 ### Variables introduced
 
-| Symbol | Type | Meaning | Altitude hold | Units |
-|---|---|---|---|---|
-| $r(t)$ | scalar | setpoint, what you asked for | commanded height | m |
-| $y(t)$ | scalar | measurement, what the sensor reports | estimated height | m |
-| $e(t)$ | scalar | error | height shortfall | m |
-| $u(t)$ | scalar | controller output, the actuator command | collective thrust | N |
-| $d(t)$ | scalar | disturbance acting on the plant | wind gust, payload | N |
-| $P$ | — | the plant: everything between $u$ and $y$ | motors, props, airframe, sensor | — |
-
-Everything below is one quantity, $e$, pushed through three different operations.
-That is the whole of PID.
+| Symbol | Type | Meaning |
+|---|---|---|
+| $r(t)$ | $\mathbb{R}$ | setpoint |
+| $y(t)$ | $\mathbb{R}$ | measured output |
+| $e(t)$ | $\mathbb{R}$ | error |
+| $u(t)$ | $\mathbb{R}$ | control signal |
+| $d(t)$ | $\mathbb{R}$ | disturbance entering the plant |
+| $P$ | operator | the plant, mapping $u \mapsto y$ |
 
 ### Transform
 
 $$e(t) = r(t) - y(t)$$
 
-Sign convention, fixed once and never revisited: **error is setpoint minus
-measurement**, so a positive error means *too low, add more*. Flip this and every
-gain in the file needs a minus sign.
+Convention, fixed once: **setpoint minus measurement**. A positive error therefore
+calls for a positive $u$. Reverse it and every gain below changes sign.
 
-The loop closes because $u$ changes $y$, which changes $e$, which changes $u$:
+The loop is closed because $u$ acts on $P$, which changes $y$, which changes $e$:
 
 ```
-  r ──→(+)──→ e ──→ [ controller ] ──→ u ──→ [ plant ] ──→ y ──┐
-        ↑ −                                      ↑             │
-        │                                        d             │
-        └────────────────────────────────────────────────────── ┘
-                              measurement feeds back
+  r ──→(+)──→ e ──→ [ C ] ──→ u ──→ [ P ] ──→ y ──┐
+        ↑ −                           ↑           │
+        │                             d           │
+        └─────────────────────────────────────────┘
 ```
-
-For altitude hold, concretely: $r = 10$ m, the baro/EKF says $y = 9.2$ m, so
-$e = 0.8$ m, and $u$ is the thrust in newtons the controller asks the mixer for.
 
 ### What to do with it
 
-The controller is a function $e \mapsto u$. There are only three useful things you
-can do to a scalar signal — scale it, integrate it, differentiate it — and PID does
-all three and adds the results.
+The controller $C$ is a map $e \mapsto u$. There are three independent linear
+operations available on a scalar signal — scale it, integrate it, differentiate it.
+PID applies all three and sums the results. Nothing else is added.
 
 ---
 
 ## A1.2 — The P term
 
-**Goal:** given the error *now*, output a command proportional to it.
+**Goal:** given the error at the present instant, output a term proportional to it.
 
 $$u_P(t) = K_p\, e(t)$$
 
-| Symbol | Meaning | Altitude hold | Units |
-|---|---|---|---|
-| $K_p$ | proportional gain | newtons of thrust per metre of error | N/m |
+| Symbol | Type | Meaning |
+|---|---|---|
+| $K_p$ | $\mathbb{R}^+$ | proportional gain |
 
-Read the units off the equation: $u$ is in N and $e$ is in m, so $K_p$ **must** be
-N/m. Every gain's unit is forced this way — if you cannot state it, you do not know
-what the gain is.
-
-With $K_p = 20$ N/m and $e = 0.8$ m, P asks for 16 N of extra thrust.
+The term is instantaneous and memoryless: it depends on $e(t)$ and on nothing else.
 
 ### The limitation that forces the next term
 
-As the drone climbs, $e$ shrinks, so $u_P$ shrinks. At $e = 0$, $u_P = 0$.
+$u_P$ is zero whenever $e$ is zero. So if the plant requires a non-zero $u$ to
+hold $y$ at $r$ — which is the general case, since $P$ has its own standing load —
+then $e = 0$ cannot be an equilibrium. The loop instead settles where $K_p e$ equals
+the required output:
 
-But the drone needs $mg$ newtons just to hover. A controller that outputs zero at
-zero error cannot hold station — it sinks until the error is large enough that
-$K_p e$ equals the thrust it was missing. It settles at a **steady-state error**:
+$$e_{ss} = \frac{u_{req}}{K_p}$$
 
-$$e_{ss} = \frac{\text{thrust needed to hold}}{K_p}$$
+a permanent **steady-state error**. Raising $K_p$ shrinks $e_{ss}$ hyperbolically but
+never reaches zero, and A1.6 gives the cost of raising it.
 
-For a 1.5 kg drone, $mg \approx 14.7$ N, so $e_{ss} = 14.7 / 20 \approx 0.74$ m. It
-hovers permanently 0.74 m low.
-
-Raising $K_p$ shrinks that offset but never removes it, and A1.6 shows what raising
-it costs. Something has to supply the constant 14.7 N on its own.
-
-> **If asked "what's the difference between P and I?"** — P acts on the error that
-> is there now and goes to zero when the error does, so it always leaves a standing
-> offset. I accumulates past error, so it keeps growing until the offset is gone,
-> and holds a non-zero output at zero error. P gets you close; I closes the gap.
+Removing $e_{ss}$ requires a term that is non-zero at zero error. A memoryless
+function of $e$ cannot be that, so the term must carry state.
 
 ---
 
 ## A1.3 — The I term
 
-**Goal:** given the *history* of the error, output a command that keeps rising while
-any error persists.
+**Goal:** given the error's history, output a term that keeps changing while any
+error persists.
 
 $$u_I(t) = K_i \int_0^t e(\tau)\, d\tau$$
 
-| Symbol | Meaning | Altitude hold | Units |
-|---|---|---|---|
-| $K_i$ | integral gain | newtons per metre-second of accumulated error | N/(m·s) |
-| $\int e\,d\tau$ | accumulated error | metre-seconds flown off-target | m·s |
+| Symbol | Type | Meaning |
+|---|---|---|
+| $K_i$ | $\mathbb{R}^+$ | integral gain |
+| $\int e\,d\tau$ | $\mathbb{R}$ | accumulated error — the controller's state |
 
-This fixes A1.2 exactly. Sitting 0.74 m low, the integral grows by 0.74 m·s every
-second, so $u_I$ climbs until it supplies the full 14.7 N by itself. At that point
-$e \to 0$, the integral **stops growing but does not reset**, and it holds that 14.7 N
-forever. P is now free to handle only deviations.
+This is the term A1.2 demanded. The integral grows whenever $e \neq 0$, so the only
+possible equilibrium is $e = 0$; and at that point the integral **stops growing but
+retains its value**, holding a non-zero output indefinitely. The standing load
+$u_{req}$ is supplied by $u_I$, and $u_P$ is left to act on deviations alone.
 
-That is the real job of I: it learns the constant your model got wrong — hover
-thrust, battery sag, a payload you did not tell it about, steady wind.
+Stated generally: the integrator absorbs any constant the controller's model of the
+plant did not account for.
 
 ### The limitation that forces the next term
 
-The integral only stops growing once $e = 0$, which means it is still pushing
-upward at the moment you arrive. The drone overshoots, and the integral then has to
-be *unwound* by negative error on the other side. I makes the response slower and
-more oscillatory, and that is intrinsic, not a tuning mistake.
+The integral ceases growing only once $e$ has reached zero, so it is still at its
+maximum rate of accumulation at the moment of arrival. The response overshoots, and
+the accumulated value must then be unwound by error of the opposite sign. Integral
+action is therefore intrinsically slower and more oscillatory — a property of the
+operator, not of the tuning.
 
-To stop the overshoot you need a term that reacts **before** the error reaches zero.
+Suppressing the overshoot requires a term that responds *before* $e$ reaches zero —
+that is, a term responding to the error's trend rather than its value or its history.
 
 ---
 
 ## A1.4 — The D term
 
-**Goal:** given the *rate of change* of the error, output a command that opposes
-fast approach.
+**Goal:** given the error's rate of change, output a term opposing fast approach.
 
 $$u_D(t) = K_d\, \frac{de(t)}{dt}$$
 
-| Symbol | Meaning | Altitude hold | Units |
-|---|---|---|---|
-| $K_d$ | derivative gain | newtons per (metre per second) | N·s/m |
-| $de/dt$ | error rate | closing speed on the setpoint | m/s |
+| Symbol | Type | Meaning |
+|---|---|---|
+| $K_d$ | $\mathbb{R}^+$ | derivative gain |
+| $de/dt$ | $\mathbb{R}$ | error rate |
 
-Climbing fast toward the target, $e$ is shrinking, so $de/dt$ is negative, so $u_D$
-is negative — it pulls thrust off while the error is still positive. It brakes
-early. That is damping.
+While $e$ is shrinking, $de/dt < 0$, so $u_D < 0$ — the term subtracts from the
+command while the error is still positive. It opposes motion rather than
+displacement, which is the definition of damping.
 
-Note what $de/dt$ physically *is* here. With $r$ constant, $\dot{e} = -\dot{y}$,
-which is **minus the climb rate in m/s**. The D term on an altitude loop is a
-vertical-velocity feedback with a minus sign. This is not a coincidence — it is why
-A2 can treat the cascade's inner loop as doing D's job, and why a loop that already
-has a velocity measurement rarely needs much D.
+With $r$ constant, $\dot{e} = -\dot{y}$: the term is proportional to the negative
+rate of change of the output. D feeds back the output's velocity.
 
 ### The limitation that forces A1.7
 
-Differentiation amplifies noise. If $y$ carries $\pm1$ cm of baro noise at 50 Hz,
-then $\dot{y}$ carries roughly $0.01 / 0.02 = 0.5$ m/s of noise — fifty times worse
-relative to signal. Multiply by $K_d$ and you are injecting that straight into the
-motors. Every practical D term needs a filter, and A1.7 handles it.
+Differentiation has unbounded gain with frequency. Any broadband noise on $y$ is
+amplified in proportion to its frequency, so the highest-frequency content of the
+measurement — ordinarily the smallest part of the signal — dominates $u_D$. A
+realisable D term is therefore never the bare derivative; it is always
+band-limited.
 
 ---
 
-## A1.5 — The three together, and what you actually write per tick
+## A1.5 — The sum, and the discrete form
 
-**Goal:** given a stream of measurements at a fixed rate, output a command each tick.
+**Goal:** given a sampled error sequence, output a command at each sample.
 
-Continuous form, all three summed:
+The three terms, summed:
 
 $$u(t) = K_p\,e(t) + K_i \int_0^t e(\tau)\,d\tau + K_d\,\frac{de(t)}{dt}$$
 
-Nothing is derived to get the discrete version — the integral becomes a running sum
-and the derivative a backward difference:
+Sampled at fixed period, with the integral replaced by a running sum and the
+derivative by a backward difference:
 
-| Symbol | Meaning | Typical |
+| Symbol | Type | Meaning |
 |---|---|---|
-| $k$ | tick index | — |
-| $\Delta t$ | loop period | 0.0025 s at 400 Hz |
-| $I_k$ | integrator state, carried between ticks | — |
+| $k$ | $\mathbb{N}$ | sample index |
+| $\Delta t$ | $\mathbb{R}^+$ | sampling period |
+| $I_k$ | $\mathbb{R}$ | integrator state, carried across samples |
 
 ```math
 \begin{aligned}
@@ -190,86 +182,72 @@ u_k &= K_p e_k + K_i I_k + K_d D_k
 \end{aligned}
 ```
 
-Four lines. That is the entire controller, and it is what sits inside ArduPilot's
-`AC_PID` and PX4's rate controller.
+Four lines, and they are the whole controller.
 
-Three things to notice, because each is an interview question:
+Three structural consequences, each of which A1.7 returns to:
 
-- $I_k$ is **state**. It survives between ticks, so it survives arming, mode changes and takeoff unless something explicitly clears it. A1.7 and A5 both come back to this.
-- $\Delta t$ appears in both the I and D lines, so a jittery or dropped loop changes the effective $K_i$ and $K_d$. This is why real code measures $\Delta t$ rather than assuming it.
-- $e_{k-1}$ is also state, and it is why the very first tick after a setpoint jump produces a huge $D_k$ — the kick that A1.7 fixes.
+- $I_k$ and $e_{k-1}$ are **state**. They persist across samples, and therefore across any event that does not explicitly clear them.
+- $\Delta t$ enters the I and D lines, so a varying sample period varies the effective $K_i$ and $K_d$.
+- A step in $r_k$ enters $D_k$ divided by $\Delta t$, producing an impulse of magnitude $\Delta r/\Delta t$.
 
 ---
 
-## A1.6 — What each gain does — the effects table
+# Part 2 — Effects
 
-This is the table the practical half of the interview lives in.
+## A1.6 — What each gain does
 
-| Raise this | Rise time | Overshoot | Settling time | Steady-state error | Stability margin | Noise into motors |
+| Raise this | Rise time | Overshoot | Settling time | Steady-state error | Stability margin | Noise in $u$ |
 |---|---|---|---|---|---|---|
 | $K_p$ | faster | **worse** | small change | smaller, never zero | **worse** | worse |
 | $K_i$ | slightly faster | **worse** | **longer** | **eliminated** | **worse** | small |
 | $K_d$ | slightly slower | better | shorter | no effect | better, then worse | **much worse** |
 
-The three facts to be able to state cold:
+Three facts to state cold:
 
-1. **Only I removes steady-state error.** P reduces it, D does nothing to it.
-2. **Only D adds damping.** P and I both cost you phase margin; D is the one that buys it back — up to the point where its noise amplification forces you to stop.
-3. **P and I both destabilise; D destabilises too, eventually.** There is no gain you can raise for free.
+1. **Only I removes steady-state error.** P reduces it; D does not affect it.
+2. **Only D adds damping.** P and I both consume phase margin; D returns some — until its noise amplification forces you to stop.
+3. **No gain is free.** All three degrade stability at sufficient magnitude.
 
-### The follow-up: why not just a huge $K_p$?
+### Why not simply a large $K_p$?
 
-Because the loop has delay in it — sensor filtering, estimator lag, motor spin-up,
-the airframe's own inertia. By the time a large correction reaches the airframe, the
-error has already changed sign, so the correction now pushes the wrong way. Raise
-$K_p$ far enough and the loop oscillates at the frequency where that round-trip
-delay equals half a period. A2 puts a number on this as phase margin; for this
-interview, "the loop has lag, so a big enough P always oscillates" is the answer.
+Because the loop contains delay — sensing, filtering, actuator response, plant
+inertia. A correction computed from $e(t)$ arrives at the plant later, by which
+time $e$ may have changed sign, so the correction reinforces the error instead of
+reducing it. At the frequency where the loop's total delay equals half a period,
+feedback becomes positive, and sufficient $K_p$ makes that frequency unstable. A2
+quantifies this as phase margin.
 
 ---
 
-## A1.7 — The three fixes they will ask about
+## A1.7 — The three fixes
 
-Each one patches a specific line of A1.5.
+Each patches a specific line of A1.5.
 
 ### 1. Integral windup — patches the $I_k$ line
 
-The mixer can only deliver so much thrust. Hold a drone on the ground while it tries
-to climb, or command a climb steeper than it can fly, and $e$ stays large while $u$
-is already clamped. $I_k$ keeps accumulating against a wall.
-
-When the constraint lifts, the integrator is enormous and takes seconds of
-*opposite-sign* error to unwind. The drone shoots past the setpoint and stays past it.
-
-Three fixes, in increasing order of quality:
+$u$ is bounded in any real actuator. While $u$ is saturated, $y$ no longer responds
+to it, so $e$ stays large and $I_k$ continues to accumulate against a constraint it
+cannot affect. On leaving saturation the integrator holds a large value that only
+opposite-sign error can unwind, producing a long overshoot.
 
 | Fix | Rule | Cost |
 |---|---|---|
-| Clamping | hold $I_k$ in $[-I_{max}, I_{max}]$ | crude, $I_{max}$ is a guess |
-| Conditional integration | skip the $I_k$ update whenever $u$ is saturated | simple, widely used |
-| Back-calculation | $I_k \mathrel{+}= \frac{1}{T_t}(u_{sat} - u)\,\Delta t$ | bleeds down smoothly, one more constant |
-
-**The tell:** windup is why `takeoff` and `land` reset the integrator, and why
-arming clears it.
+| Clamping | bound $I_k$ to $[-I_{max}, I_{max}]$ | $I_{max}$ is arbitrary |
+| Conditional integration | skip the $I_k$ update while $u$ is saturated | simple; most common |
+| Back-calculation | $I_k \mathrel{+}= \frac{1}{T_t}(u_{sat} - u)\,\Delta t$ | smooth; one extra constant |
 
 ### 2. Derivative kick — patches the $D_k$ line
 
-Move the setpoint in a step and $e$ jumps instantly, so $D_k$ spikes to
-$\Delta r / \Delta t$ — effectively infinite. The motors get a violent one-tick
-command for a stick movement that was not an error at all.
-
-Fix: differentiate the **measurement**, not the error. With $r$ constant the two are
-identical up to sign, so you lose nothing:
+From A1.5, a step in $r$ produces an impulse $\Delta r / \Delta t$ in $D_k$, though
+no error has in fact developed. Since $\dot{e} = -\dot{y}$ for constant $r$,
+differentiating the measurement instead loses nothing and removes the impulse:
 
 $$D_k = -\frac{y_k - y_{k-1}}{\Delta t}$$
 
-Now a setpoint step does not touch D. This is standard in both PX4 and ArduPilot,
-and knowing it is the single clearest signal that you have written a real loop.
-
 ### 3. Noise amplification — also patches the $D_k$ line
 
-From A1.4, D multiplies sensor noise by $1/\Delta t$. Fix is a first-order low-pass
-on the derivative:
+From A1.4, the difference operator scales noise by $1/\Delta t$. Band-limit it with
+a first-order low-pass:
 
 ```math
 \begin{aligned}
@@ -278,108 +256,126 @@ D_k^{filt} &= D_{k-1}^{filt} + \alpha\,\bigl(D_k - D_{k-1}^{filt}\bigr)
 \end{aligned}
 ```
 
-| Symbol | Meaning | Typical on a rate loop |
-|---|---|---|
-| $f_c$ | filter cutoff | 20–40 Hz |
-| $\tau$ | filter time constant | 4–8 ms |
-| $\alpha$ | smoothing factor per tick | 0.1–0.3 |
+| Symbol | Meaning |
+|---|---|
+| $f_c$ | cutoff frequency |
+| $\tau$ | filter time constant |
+| $\alpha$ | per-sample smoothing factor |
 
-The trade is direct and is worth saying out loud: **lowering $f_c$ removes noise and
-adds phase lag**, and phase lag is exactly what A1.6 said destabilises the loop. You
-buy quiet motors with stability margin. That is also why a badly balanced prop forces
-a lower cutoff, which forces a lower $K_d$, which leaves you with a worse tune — the
-vibration problem becomes a control problem.
+The trade is direct: **lowering $f_c$ removes noise and adds phase lag**, and phase
+lag is precisely what A1.6 identified as destabilising. Noise rejection is bought
+with stability margin.
 
 ---
 
-## A1.8 — Feedforward: the term that is not PID
+## A1.8 — Feedforward
 
-**Goal:** given the *command* alone, output most of the actuator effort before any
-error exists.
+**Goal:** given the setpoint alone, output most of the command before any error exists.
 
 $$u = \underbrace{K_{ff}\,r}_{\text{feedforward}} + \underbrace{K_p e + K_i I + K_d \dot{e}}_{\text{feedback}}$$
 
-PID is reactive by construction — all three terms are functions of $e$, so all three
-need an error before they do anything. If you already know roughly what output a
-command requires, supply it directly.
+All three PID terms are functions of $e$, so all three require an error before
+acting — PID is reactive by construction. Where the command's required output is
+known in advance, supplying it directly means the feedback path sees only the
+residual.
 
-Altitude hold: feed $mg$ forward and the integrator no longer has to discover hover
-thrust from scratch. Rate loop: feed the commanded angular acceleration forward and
-the PID only cleans up what the model got wrong.
+> **Feedforward handles what is predictable. Feedback handles what is not.**
 
-The clean way to say the split:
-
-> **Feedforward handles what you can predict. Feedback handles what you cannot.**
-
-Smaller errors reach the PID, so the gains can be gentler, so the loop is quieter and
-more stable. It is the cheapest performance in the whole file — and it is the honest
-answer to "how would you make this loop faster without raising the gains?"
+Smaller residual errors permit smaller gains, which costs less stability margin and
+injects less noise.
 
 ---
 
-## The same loop on a real airframe
+# Part 3 — On an airframe
 
-Altitude hold on a 1.5 kg quad, 400 Hz loop. Every symbol above pinned to a box, with
-its real physical quantity and unit.
+## A1.9 — The same loop, flown
+
+Altitude hold, 1.5 kg quadrotor, 400 Hz loop. The scalars of Part 1 become physical
+quantities; nothing about the mathematics changes.
+
+| Part 1 | Here | Units |
+|---|---|---|
+| $r$ | commanded height above takeoff | m |
+| $y$ | estimated height | m |
+| $e$ | height shortfall | m |
+| $u$ | collective thrust demand | N |
+| $d$ | gust, payload, battery sag | N |
+| $K_p$ | thrust per unit height error | N/m |
+| $K_i$ | thrust per unit accumulated error | N/(m·s) |
+| $K_d$ | thrust per unit climb rate | N·s/m |
+| $\dot{e} = -\dot{y}$ | negative climb rate | m/s |
+
+Units are forced by the equation: $u$ in N over $e$ in m makes $K_p$ N/m and nothing
+else. If you cannot state a gain's units you do not know what it is.
+
+**A1.2 made concrete.** Hovering requires $mg \approx 14.7$ N. With $K_p$ alone at
+20 N/m, equilibrium needs $K_p e = 14.7$, so $e_{ss} = 0.74$ m — it holds station
+permanently 0.74 m low. **A1.3 made concrete:** the integrator accumulates until
+$u_I$ supplies that 14.7 N by itself, after which $e \to 0$ and the integrator holds
+weight compensation indefinitely. **A1.4 made concrete:** $\dot{e} = -\dot{y}$ is
+minus the climb rate, so D on an altitude loop is vertical-velocity feedback — which
+is why a loop with a velocity estimate already available needs little D.
 
 ```
- ┌───────────────┐
- │  PILOT / MISSION │   r = 10.0 m          commanded height above takeoff
- └───────┬───────┘
-         │ r [m]
-         ▼
-      ( + )◄──────────────────────────────────────────────┐
-         │                                                │
-         │ e = r − y = 0.8 m        height shortfall       │ y [m]
-         ▼                                                │
- ┌──────────────────────────────────────────────┐         │
- │  PID CONTROLLER            Δt = 2.5 ms        │         │
- │                                               │         │
- │   P : u_P = Kp·e        Kp = 20 N/m           │         │
- │        20 × 0.8  = 16.0 N   ← error now       │         │
- │                                               │         │
- │   I : u_I = Ki·I        Ki = 4 N/(m·s)        │         │
- │        holds   = 14.7 N     ← hover thrust,   │         │
- │                               learned, = mg    │         │
- │                                               │         │
- │   D : u_D = Kd·(−ẏ)     Kd = 6 N·s/m          │         │
- │        ẏ = +1.2 m/s climb rate (from EKF)     │         │
- │        6 × (−1.2) = −7.2 N  ← brake early     │         │
- │                               f_c = 30 Hz      │         │
- │   FF: u_ff = m·g        = 14.7 N              │         │
- └───────────────────┬──────────────────────────┘         │
-                     │ u = 16.0 + 14.7 − 7.2 = 23.5 N      │
-                     ▼                                     │
- ┌──────────────────────────────────────────────┐          │
- │  MIXER / ALLOCATION                           │          │
- │  u clamped to [0, 29.4 N]  (2:1 thrust ratio) │          │
- │  → 4 × PWM, 1000–2000 µs                      │          │
- │  SATURATED?  → freeze I  (anti-windup)        │          │
- └───────────────────┬──────────────────────────┘          │
-                     │ PWM [µs]                             │
-                     ▼                                      │
- ┌──────────────────────────────────────────────┐           │
- │  PLANT                                        │           │
- │  ESC + motor + prop   τ ≈ 30 ms spin-up       │           │
- │  airframe             m = 1.5 kg              │           │
- │  m·z̈ = u − mg + d                             │           │
- │                                               │           │
- │  d = wind gust / payload / battery sag  [N]   │           │
- └───────────────────┬──────────────────────────┘           │
-                     │ true height z [m]                     │
-                     ▼                                       │
- ┌──────────────────────────────────────────────┐            │
- │  SENSING + ESTIMATOR                          │            │
- │  baro  ±1 cm noise, 50 Hz                     │            │
- │  EKF fuses baro + IMU + GPS → ŷ, ẏ            │            │
- │  lag ≈ 20 ms  ← this is the phase you pay for │            │
- └───────────────────┬──────────────────────────┘            │
-                     │ y = 9.2 m,  ẏ = 1.2 m/s                │
-                     └────────────────────────────────────────┘
+ ┌──────────────────┐
+ │ PILOT / MISSION  │   r = 10.0 m
+ └────────┬─────────┘
+          │ r [m]
+          ▼
+       ( + )◄───────────────────────────────────────────────┐
+          │                                                 │
+          │ e = r − y = 0.8 m                                │ y [m]
+          ▼                                                 │
+ ┌───────────────────────────────────────────────┐          │
+ │ PID CONTROLLER              Δt = 2.5 ms        │          │
+ │                                                │          │
+ │  P : Kp·e      Kp = 20 N/m                     │          │
+ │      20 × 0.8   = +16.0 N   acts on error now  │          │
+ │                                                │          │
+ │  I : Ki·I      Ki = 4 N/(m·s)                  │          │
+ │      holds      = +14.7 N   = mg, learned      │          │
+ │                                                │          │
+ │  D : Kd·(−ẏ)   Kd = 6 N·s/m,  f_c = 30 Hz      │          │
+ │      ẏ = +1.2 m/s                              │          │
+ │      6 × (−1.2) =  −7.2 N   damps the approach │          │
+ │                                                │          │
+ │  FF: m·g        = 14.7 N                       │          │
+ └────────────────────┬──────────────────────────┘          │
+                      │ u = 23.5 N                           │
+                      ▼                                      │
+ ┌───────────────────────────────────────────────┐           │
+ │ MIXER / ALLOCATION                             │           │
+ │ u clamped to [0, 29.4 N]   (2:1 thrust ratio)  │           │
+ │ → 4 × PWM, 1000–2000 µs                        │           │
+ │ SATURATED? → freeze I       (A1.7 fix 1)       │           │
+ └────────────────────┬──────────────────────────┘           │
+                      │ PWM [µs]                              │
+                      ▼                                       │
+ ┌───────────────────────────────────────────────┐            │
+ │ PLANT                                          │            │
+ │ ESC + motor + prop    τ ≈ 30 ms spin-up        │            │
+ │ airframe              m = 1.5 kg               │            │
+ │ m·z̈ = u − mg + d                               │            │
+ │ d = gust / payload / sag    [N]                │            │
+ └────────────────────┬──────────────────────────┘            │
+                      │ true height z [m]                      │
+                      ▼                                        │
+ ┌───────────────────────────────────────────────┐             │
+ │ SENSING + ESTIMATOR                            │             │
+ │ baro ±1 cm, 50 Hz                              │             │
+ │ EKF fuses baro + IMU + GPS → ŷ, ẏ              │             │
+ │ lag ≈ 20 ms   ← the phase A1.6 charges you for │             │
+ └────────────────────┬──────────────────────────┘             │
+                      │ y = 9.2 m,  ẏ = 1.2 m/s                 │
+                      └─────────────────────────────────────────┘
 ```
 
-Three readings of the diagram worth having ready:
+Three readings worth having ready:
 
-- **The I box holds 14.7 N at zero error.** Point at it when asked what I does — it is supplying weight compensation that P structurally cannot.
-- **The 20 ms estimator lag is the stability limit.** It is why $K_p$ cannot be raised indefinitely, and it is the bridge from this block to A2.
-- **The saturation arrow runs backwards into the I box.** Control and estimation are not independent: a mixer limit changes what the integrator is allowed to learn.
+- **The I box holds 14.7 N at zero error.** That is A1.2's limitation and A1.3's fix, in one number.
+- **The 20 ms estimator lag sets the ceiling on $K_p$.** This is the bridge from A1 to A2.
+- **The saturation arrow runs backwards into the I box.** The actuator's limit determines what the integrator is permitted to learn, so control and estimation are not separable.
+
+> Gains here are illustrative, chosen so the arithmetic is checkable. They are not a
+> real tune, and ArduPilot normalises thrust to 0–1 rather than newtons — the
+> conversion lands in A4.
