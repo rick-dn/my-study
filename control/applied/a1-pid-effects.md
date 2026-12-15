@@ -137,7 +137,10 @@ $$u_D(t) = K_d\, \frac{de(t)}{dt}$$
 | Symbol | Type | Meaning |
 |---|---|---|
 | $K_d$ | $\mathbb{R}^+$ | derivative gain |
-| $de/dt$ | $\mathbb{R}$ | error rate |
+| $de/dt$, written $\dot{e}$ | $\mathbb{R}$ | error rate |
+| $\dot{y}$ | $\mathbb{R}$ | rate of change of the measured output |
+
+An overdot denotes the time derivative throughout.
 
 While $e$ is shrinking, $de/dt < 0$, so $u_D < 0$ — the term subtracts from the
 command while the error is still positive. It opposes motion rather than
@@ -297,6 +300,7 @@ quantities; nothing about the mathematics changes.
 |---|---|---|
 | $r$ | commanded height above takeoff | m |
 | $y$ | estimated height | m |
+| $\dot{y}$ | climb rate | m/s |
 | $e$ | height shortfall | m |
 | $u$ | collective thrust demand | N |
 | $d$ | gust, payload, battery sag | N |
@@ -307,6 +311,10 @@ quantities; nothing about the mathematics changes.
 
 Units are forced by the equation: $u$ in N over $e$ in m makes $K_p$ N/m and nothing
 else. If you cannot state a gain's units you do not know what it is.
+
+In the diagram below, a hat denotes an estimate: $\hat{y}$ is the EKF's height
+estimate, which is the $y$ the controller actually sees — the true height $z$ is
+never available to it.
 
 **A1.2 made concrete.** Hovering requires $mg \approx 14.7$ N. With $K_p$ alone at
 20 N/m, equilibrium needs $K_p e = 14.7$, so $e_{ss} = 0.74$ m — it holds station
