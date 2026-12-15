@@ -31,17 +31,55 @@ multirotor stack. **Part 3** flies it.
 **Goal:** given a closed loop, output the range of setpoint frequencies it can
 track.
 
+### First: what a setpoint's frequency means
+
+A1 treated $r$ as a number. It is not — it is a signal in time, and like any
+signal it has **frequency content**: a measure of how rapidly it changes.
+
+The cleanest way to pin that down is to make the setpoint a sinusoid. Command
+$r(t) = \sin(\omega t)$, let the loop settle, and watch $y$. Being linear, the loop
+returns a sinusoid at the *same* frequency, differing only in two ways:
+
+- **magnitude** — the ratio of output amplitude to input amplitude. Unity means the output matches the command; one half means it only moves half as far as asked.
+- **phase** — how far behind the output runs, measured in degrees of the cycle. $0°$ is in step; $90°$ is a quarter-cycle late; $180°$ is exactly backwards, moving down as the command moves up.
+
+Sweep $\omega$ and record both numbers at each frequency, and you have described
+the loop's response to **every possible command** — because any real command
+decomposes into sinusoids. A step, a ramp, a pilot's stick input, a trajectory:
+each is a sum of sinusoids, so each is handled by what you have already measured.
+
+"Setpoint frequency" is therefore **how fast the command itself is changing**:
+
+| Command | Its frequency |
+|---|---|
+| A waypoint reached every 10 s | 0.1 Hz |
+| A pilot rocking the stick twice a second | 2 Hz |
+| A vibration coupling into the stick | 20 Hz |
+
+A magnitude and a phase at each frequency is naturally one complex number, which
+is why everything below is complex-valued. The notation $j\omega$ marks it as the
+frequency-domain response; treat $C(j\omega)$ as "what $C$ does to a sinusoid of
+frequency $\omega$" and nothing is lost.
+
 ### Variables introduced
 
 | Symbol | Type | Meaning |
 |---|---|---|
-| $\omega$ | $\mathbb{R}^+$ | frequency, rad/s |
-| $C(j\omega)$ | $\mathbb{C}$ | controller response at $\omega$ |
-| $P(j\omega)$ | $\mathbb{C}$ | plant response at $\omega$ |
-| $L(j\omega)$ | $\mathbb{C}$ | open-loop response, $L = CP$ |
-| $T(j\omega)$ | $\mathbb{C}$ | closed-loop response, setpoint to output |
-| $\omega_c$ | $\mathbb{R}^+$ | crossover frequency, where $\lvert L \rvert = 1$ |
+| $\omega$ | $\mathbb{R}^+$ | frequency of the command, rad/s |
+| $\lvert \cdot \rvert$ | $\mathbb{R}^+$ | magnitude: output amplitude ÷ input amplitude |
+| $\angle\,\cdot$ | deg | phase: how far the output lags, in degrees |
+| $C(j\omega)$ | $\mathbb{C}$ | controller's response at $\omega$ |
+| $P(j\omega)$ | $\mathbb{C}$ | plant's response at $\omega$ |
+| $L(j\omega)$ | $\mathbb{C}$ | **open-loop** response, $L = CP$: once round the loop, feedback not connected |
+| $T(j\omega)$ | $\mathbb{C}$ | **closed-loop** response, setpoint to output, feedback connected |
+| $\omega_c$ | $\mathbb{R}^+$ | crossover frequency: where $\lvert L \rvert = 1$ |
 | $\omega_B$ | $\mathbb{R}^+$ | closed-loop bandwidth |
+
+The distinction between $L$ and $T$ is the one to be careful with. $L$ is the
+signal's journey through the controller and then the plant, measured by cutting
+the loop open and injecting a test sinusoid — it is a *design* quantity. $T$ is
+what the vehicle actually does with the feedback connected. Margins in A2.2 are
+properties of $L$; tracking performance is a property of $T$.
 
 ### Transform
 
@@ -49,18 +87,27 @@ $$T(j\omega) = \frac{L(j\omega)}{1 + L(j\omega)}$$
 
 Two regimes, and only two matter:
 
-- **$\lvert L \rvert \gg 1$** — then $T \approx 1$. The output follows the setpoint and disturbances are rejected by a factor $\lvert L \rvert$.
-- **$\lvert L \rvert \ll 1$** — then $T \approx L$. The output barely responds, and what response there is arrives phase-lagged.
+- **$\lvert L \rvert \gg 1$** — the loop has plenty of authority at this frequency. Then $T \approx 1$: the output follows the setpoint, and any disturbance is suppressed by a factor of $\lvert L \rvert$.
+- **$\lvert L \rvert \ll 1$** — the loop has almost no authority here. Then $T \approx L$: the output barely responds, and what little it does is badly lagged.
 
-The transition sits at $\omega_c$, and $\omega_B \approx \omega_c$. That one
-frequency is the loop's entire specification.
+The transition between them sits at $\omega_c$, where $\lvert L \rvert$ passes
+through 1. Hence $\omega_B \approx \omega_c$, and that single frequency is the
+loop's entire specification.
 
 ### What to do with it
 
 Bandwidth is **how fast the loop can be told to change its mind**. Command it
 slower than $\omega_B$ and it tracks; faster and it attenuates the command and
-lags it. This is why the loop's bandwidth, not its gains, is the number to quote
-when comparing two controllers.
+lags it.
+
+Two consequences follow immediately, and both are used later:
+
+- **A step contains all frequencies**, so bandwidth and step response are the same statement made twice. Rise time $\approx 0.35 / f_B$: a 7 Hz loop rises in roughly 50 ms.
+- **Disturbances have frequencies too.** A loop rejects a disturbance only inside its own bandwidth, by the factor $\lvert L \rvert$ above. This is why gust rejection belongs to the 25 Hz rate loop and not the 0.5 Hz position loop — the same conclusion A2.3 reaches from the time domain.
+
+This is also why bandwidth, not the gains, is the number to quote when comparing
+two controllers: gains are meaningless without the plant they act on, whereas a
+bandwidth is a statement about behaviour.
 
 ---
 
@@ -69,9 +116,51 @@ when comparing two controllers.
 **Goal:** given an open loop, output how much more gain or lag it tolerates before
 instability.
 
-Instability is $L(j\omega) = -1$: unity magnitude with $180°$ of phase, so the
-feedback subtracts a correction that has become an addition. Margins measure the
-distance to that point from two directions.
+### First: what instability is
+
+Feedback subtracts. A correction computed from a positive error comes back as a
+negative contribution, which is what makes the loop stable.
+
+Now suppose that at some frequency the signal is delayed by exactly half a cycle
+on its way round — $180°$ of phase, by A2.1's definition. The correction arrives
+inverted. The subtraction has become an addition, and the loop is now *amplifying*
+its own error rather than removing it.
+
+Whether that runs away depends on magnitude. If the signal returns inverted but
+smaller than it left, each pass shrinks it and the loop survives, ringing. If it
+returns inverted and **the same size or larger**, each pass preserves or grows it,
+and the oscillation sustains itself with no input at all. That is instability, and
+written in the notation of A2.1 it is a single condition:
+
+$$L(j\omega) = -1 \qquad\text{i.e.}\qquad \lvert L \rvert = 1 \;\text{ and }\; \angle L = -180°$$
+
+Two quantities must coincide for it to happen — unity magnitude *and* inverted
+phase. A margin is simply the distance from that coincidence, and since there are
+two quantities, there are two ways to measure it.
+
+### Gain margin — the distance measured in magnitude
+
+Find the frequency where the phase has reached $-180°$ (call it
+$\omega_{180}$: the phase condition is met here, so only magnitude protects you).
+Ask how much larger $\lvert L \rvert$ could be made before it reaches 1.
+
+$$\text{GM} = \frac{1}{\lvert L(j\omega_{180})\rvert}$$
+
+If $\lvert L \rvert = 0.5$ there, the gain margin is 2: you could double every
+gain in the loop before it oscillates. It is conventionally quoted in **decibels**,
+$20\log_{10}$ of that ratio, so a factor of 2 is 6 dB.
+
+### Phase margin — the distance measured in phase
+
+Find the frequency where the magnitude has reached 1 — that is $\omega_c$, already
+defined in A2.1 (the magnitude condition is met here, so only phase protects you).
+Ask how much *further* lag could be added before the phase reaches $-180°$.
+
+$$\text{PM} = 180° + \angle L(j\omega_c)$$
+
+If the phase at crossover is $-130°$, the phase margin is $50°$: the loop
+tolerates another $50°$ of lag from anywhere — a filter, a slower sensor, a
+sluggish motor — before it becomes unstable.
 
 | Symbol | Type | Meaning |
 |---|---|---|
@@ -80,16 +169,21 @@ distance to that point from two directions.
 | PM | deg | extra lag tolerable at $\omega_c$ before instability |
 | $t_d$ | s | delay margin |
 
-$$\text{PM} = 180° + \angle L(j\omega_c)$$
-
-$$\text{GM} = \frac{1}{\lvert L(j\omega_{180})\rvert}$$
-
 Targets in practice: $\text{PM} = 45°$–$60°$, $\text{GM} \ge 6$ dB. Below $30°$ of
-phase margin a loop rings; at $0°$ it oscillates steadily.
+phase margin a loop rings visibly; at $0°$ it oscillates steadily, which is the
+definition of the stability limit you reach when tuning by raising P until the
+airframe buzzes.
 
 ### The one that matters for flight
 
-Phase margin converts directly into tolerable **time delay**:
+Of the two, phase margin is the one you will be asked about, because it converts
+directly into a quantity you can measure on a real vehicle: tolerable **time
+delay**.
+
+The link is that a pure delay of $t_d$ seconds costs $\omega t_d$ radians of phase
+at frequency $\omega$ — the same delay is a larger fraction of a cycle the faster
+the cycle is. Setting that equal to the available margin at crossover gives the
+delay the loop can absorb before its margin is spent:
 
 $$t_d = \frac{\text{PM}\ [\text{rad}]}{\omega_c}$$
 
@@ -159,6 +253,13 @@ holding at every level. Each loop's **rate** is roughly $10$–$20\times$ its ow
 bandwidth, which is the sampling rule, not the nesting rule — two different
 factors of separation, often conflated.
 
+**Flight mode** names which loop the pilot's stick is talking to. The three worth
+knowing: **acro** (also *rate mode*) hands the stick to the rate loop;
+**stabilised** (*angle mode*) hands it to the attitude loop, so releasing the
+stick levels the vehicle; **position hold** (*loiter*) hands it to the velocity
+loop, so releasing the stick stops it. Each mode simply switches off the loops
+above its entry point.
+
 > **If asked "what happens between a stick input and a motor spinning?"** — in
 > stabilised modes the stick is an *attitude* setpoint, so it enters at the
 > attitude loop, which produces a rate setpoint, which the rate PID turns into
@@ -186,8 +287,8 @@ $$\boldsymbol{\tau} = K_p\,\mathbf{e}_\omega + K_i \textstyle\int \mathbf{e}_\om
 This is the only loop with a full PID, and the reasons are worth having ready:
 
 - **P** — the main term; it is what people mean by "the tune".
-- **I** — absorbs standing torque: a shifted CG, a bent arm, an unbalanced payload, uneven motor efficiency.
-- **D** — damps; and it is the term that eats gyro noise, which is why A1.7's filter lives here and why the notch filters in A4 exist.
+- **I** — absorbs standing torque: a shifted **centre of gravity** (CG, the point the vehicle rotates about — off-centre, so every hover needs a constant correcting torque), a bent arm, an unbalanced payload, uneven motor efficiency.
+- **D** — damps; and it is the term that eats gyro noise, which is why A1.7's filter lives here and why the **notch filters** of A4 exist. A notch filter removes a narrow band of frequencies rather than everything above a cutoff, which is what you want against propeller vibration: it sits at one frequency set by the motor's RPM, so it can be cut out while leaving the rest of the signal — and its phase — intact.
 
 **Why it is innermost.** It is fed by the gyro — the fastest, lowest-latency,
 least-processed sensor on the airframe, with no estimator in the path. Every other
@@ -326,10 +427,19 @@ thrust, so a horizontal acceleration demand **is** a tilt demand:
 
 $$\theta_{sp} \approx \arctan\!\left(\frac{a_{sp}}{g}\right)$$
 
-A $2\ \text{m/s}^2$ demand is about $11.5°$ of lean. Two things follow: the tilt
-limit (typically $35°$–$45°$) is directly an acceleration limit, and the
-underactuation is explicit — the vehicle cannot accelerate sideways without first
-rotating, which is why the attitude loop must be $5\times$ faster than this one.
+A $2\ \text{m/s}^2$ demand is about $11.5°$ of lean. Two things follow.
+
+First, the tilt limit — typically $35°$–$45°$ — is directly an acceleration limit,
+and therefore a limit on how aggressively the vehicle can be asked to move.
+
+Second, the vehicle is **underactuated**: it has six degrees of freedom to control
+(three positions, three attitudes) but only four independent inputs (one thrust,
+three torques). Translation and rotation are consequently not independent — the
+only lateral force available is tilted thrust, so the vehicle *cannot* accelerate
+sideways without first rotating. Every horizontal move is a rotation followed by a
+translation, which is exactly why the attitude loop must be several times faster
+than this one: the velocity loop's command is not executed until the attitude loop
+has delivered the lean.
 
 ---
 
@@ -349,9 +459,21 @@ rotating, which is why the attitude loop must be $5\times$ faster than this one.
 = M \begin{bmatrix} f_1 \\ f_2 \\ f_3 \\ f_4 \end{bmatrix}
 ```
 
-Four demands, four motors, so $M$ inverts and the solution is exact — a quadrotor
-is exactly actuated. The mixer's signs come from geometry: roll and pitch from the
-arm length $l$, yaw from the propeller drag coefficient and the spin directions.
+Four demands, four motors, so $M$ is square and inverts: there is exactly one
+motor combination producing any requested thrust and torque, with no freedom left
+over. A quadrotor is **exactly actuated** in this sense — contrast a hexarotor,
+which has six motors for the same four demands and so has spare solutions to
+choose between, which is what lets it keep flying after losing one.
+
+Note that "exactly actuated" here is a statement about the *mixer* having as many
+motors as demands. It does not contradict the vehicle being underactuated in
+A2.7, which is a statement about the *airframe* having fewer inputs than degrees
+of freedom. Four demands, four motors; six degrees of freedom, four inputs.
+
+The mixer's signs come from geometry: roll and pitch from the arm length $l$ —
+motors further from the axis give more torque per newton — and yaw from the
+propeller drag coefficient and the spin directions, since diagonal pairs turn
+opposite ways.
 
 $$\mathbf{f} = M^{-1}\begin{bmatrix} T & \tau_\phi & \tau_\theta & \tau_\psi \end{bmatrix}^\top$$
 
@@ -381,9 +503,16 @@ report, not a tuning complaint.
 Saturation at the mixer must be reported *back up* the cascade so the loops above
 freeze their integrators. A loop whose output is being clipped downstream is
 accumulating error against a constraint it cannot affect — exactly A1.7's windup,
-one level removed. PX4's airmode and ArduPilot's thrust-boost logic are both
-answers to the same question: what do you scale back when there is not enough
-authority to go round.
+one level removed.
+
+Two named features implement exactly this. **Airmode** (PX4) keeps the attitude
+and rate loops fully authoritative even at zero throttle, by allowing the mixer to
+raise some motors above the commanded collective rather than clipping the torque
+demand — without it, a vehicle at idle throttle has no authority left to correct
+with, and tumbles. **Thrust boost** (ArduPilot) does the counterpart at the top of
+the range, raising collective thrust so that roll and pitch demands still fit
+inside the motors' remaining headroom. Both are answers to the same question: when
+there is not enough authority to go round, what gets scaled back?
 
 ---
 
@@ -392,6 +521,17 @@ authority to go round.
 ## A2.9 — The whole stack, flown
 
 1.5 kg quadrotor holding position in 6 m/s of wind, commanded 3 m east.
+
+Two symbols appear in the plant box that have not been used before. $J$ is the
+**inertia matrix**, the rotational equivalent of mass: it says how much torque is
+needed per unit of angular acceleration about each axis, and it is larger about
+the yaw axis than roll or pitch on most airframes. $\hat{z}$ is the **body's
+thrust axis** — the unit vector pointing out of the top of the vehicle — so
+$R\,T\,\hat{z}$ is the thrust vector rotated into world coordinates, which is the
+formal statement of A2.7's point that lateral force comes only from tilting.
+
+**Trim** is the steady state the vehicle settles into when all commands are
+constant: the standing inputs it must hold indefinitely just to stay where it is.
 
 ```
  ┌──────────────────────────────────────────────────────────────────┐
