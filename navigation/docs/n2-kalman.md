@@ -15,15 +15,7 @@ knobs those models expose.
 **Goal:** given last step's Gaussian, this step's input, and this step's
 measurement, output this step's Gaussian.
 
-### Carried in from N1
-
-Used below without redefinition: $x_k$, $u_k$, $z_k$ (N1.3); $K_k$, $S_k$, the
-innovation, the blocks $\mu_y$, $\Sigma_{xx}$, $\Sigma_{xy}$, $\Sigma_{yy}$, and
-$\mathcal{N}(\mu, \Sigma)$ for a Gaussian (N1.2). $P$ is N1.2's $\Sigma_{xx}$
-under its Kalman name — same object, and the only symbol in this file that is a
-rename rather than a new idea.
-
-### Variables introduced
+### Variables
 
 **Sizes** — fixed once, used throughout:
 
@@ -33,6 +25,15 @@ rename rather than a new idea.
 | $m$ | number of numbers in one measurement (length of $z_k$) — 3 for a GPS position fix, 1 for a baro |
 | $p$ | number of numbers in the input (length of $u_k$) — 6 for an IMU |
 | $\Delta t$ | the time between step $k{-}1$ and step $k$, in seconds |
+
+**What flows through the filter** — three quantities, one per time step:
+
+| Symbol | Type | Meaning |
+|---|---|---|
+| $x_k$ | $\mathbb{R}^n$ | the true state at step $k$ — position, velocity, attitude, gyro bias, accel bias. Never known, only estimated |
+| $u_k$ | $\mathbb{R}^p$ | the input applied over the step — on a drone, the IMU's angular rate and specific force |
+| $z_k$ | $\mathbb{R}^m$ | the measurement taken at step $k$ — a GPS position fix, a pressure altitude, a feature bearing |
+| $\mathcal{N}(\mu, \Sigma)$ | — | a Gaussian with mean $\mu$ and covariance $\Sigma$ |
 
 **Estimates** — the subscript $k\mid j$ reads "at step $k$, given measurements
 through step $j$":
@@ -60,6 +61,18 @@ through step $j$":
 $w_k$ and $v_k$ appear only in the two model statements below, never in the five
 equations. You never know their values — that is the point of them. Only their
 covariances $Q_k$ and $R_k$ reach the filter.
+
+**Update quantities** — built during the update step, not stored between steps:
+
+| Symbol | Type | Meaning |
+|---|---|---|
+| $\mu_y$ | $\mathbb{R}^m$ | **predicted reading** — what the sensor should say if the prior estimate were right |
+| innovation | $\mathbb{R}^m$ | what the sensor actually said, minus $\mu_y$ — the surprise |
+| $S_k$ | $m\times m$ | **innovation covariance** — how surprised you expected to be |
+| $K_k$ | $n\times m$ | **Kalman gain** — how much of the innovation to apply to each state |
+| $\Sigma_{xy}$ | $n\times m$ | **cross-covariance** between the state and the predicted reading |
+| $\Sigma_{yy}$ | $m\times m$ | covariance of the predicted reading; equals $S_k$ |
+| $\Sigma_{xx}$ | $n\times n$ | covariance of the state; the same object as $P$. Both names are standard — $\Sigma_{xx}$ when writing a Gaussian, $P$ in filter code |
 
 ### What $F_k$ and $B_k$ actually are — a 1-D example
 
@@ -224,7 +237,9 @@ corrected by that measurement, however long the filter runs.
 | $\mathcal{O}$ | $mn\times n$ | **observability matrix** — $H$ stacked with $H$ after one step of dynamics, two steps, and so on |
 | $d$ | $\mathbb{R}^n$ | a direction in state space — a combination of states, e.g. "pitch plus a bit of accel bias" |
 
-$n$, $m$, $F$ and $H$ are as defined in N2.1.
+$F$ is the state transition matrix and $H$ the measurement matrix, both as set
+out in N2.1 above; $n$ is the number of states and $m$ the length of one
+measurement.
 
 ### Transform
 
