@@ -15,7 +15,27 @@ knobs those models expose.
 **Goal:** given last step's Gaussian, this step's input, and this step's
 measurement, output this step's Gaussian.
 
+### Carried in from N1
+
+Used below without redefinition: $x_k$, $u_k$, $z_k$ (N1.3); $K_k$, $S_k$, the
+innovation, the blocks $\mu_y$, $\Sigma_{xx}$, $\Sigma_{xy}$, $\Sigma_{yy}$, and
+$\mathcal{N}(\mu, \Sigma)$ for a Gaussian (N1.2). $P$ is N1.2's $\Sigma_{xx}$
+under its Kalman name — same object, and the only symbol in this file that is a
+rename rather than a new idea.
+
 ### Variables introduced
+
+**Sizes** — fixed once, used throughout:
+
+| Symbol | Meaning |
+|---|---|
+| $n$ | number of states (length of $x_k$) — 15 on the drone of N1 |
+| $m$ | number of numbers in one measurement (length of $z_k$) — 3 for a GPS position fix, 1 for a baro |
+| $p$ | number of numbers in the input (length of $u_k$) — 6 for an IMU |
+| $\Delta t$ | the time between step $k{-}1$ and step $k$, in seconds |
+
+**Estimates** — the subscript $k\mid j$ reads "at step $k$, given measurements
+through step $j$":
 
 | Symbol | Type | Meaning |
 |---|---|---|
@@ -23,16 +43,50 @@ measurement, output this step's Gaussian.
 | $\hat{x}_{k\mid k-1}$ | $\mathbb{R}^n$ | **prior** — estimate at $k$, before this step's measurement |
 | $\hat{x}_{k\mid k}$ | $\mathbb{R}^n$ | **posterior** — estimate at $k$, after it |
 | $P_{k\mid k-1},\; P_{k\mid k}$ | $n\times n$ | the covariances that travel with those two means |
-| $F_k$ | $n\times n$ | **state transition** — how the state moves forward on its own |
-| $B_k$ | $n\times p$ | **input matrix** — how the input $u_k$ enters the state |
-| $Q_k$ | $n\times n$ | **process noise covariance** — what the motion model does not know |
-| $H_k$ | $m\times n$ | **measurement matrix** — which combination of states the sensor sees |
-| $R_k$ | $m\times m$ | **measurement noise covariance** — how noisy that sensor is |
-| $I$ | $n\times n$ | identity |
 
-$K_k$, $S_k$ and the innovation already exist from N1.2. $P$ is N1.2's
-$\Sigma_{xx}$ under its Kalman name. The subscript $k\mid j$ reads "at step $k$,
-given measurements through step $j$".
+**Models** — the four matrices and two noises that define the filter:
+
+| Symbol | Type | Meaning |
+|---|---|---|
+| $F_k$ | $n\times n$ | **state transition matrix** — row $i$ says which states contribute to state $i$ one step later, and by how much |
+| $B_k$ | $n\times p$ | **input matrix** — row $i$ says how much of each input lands in state $i$ |
+| $w_k$ | $\mathbb{R}^n$ | **process noise** — the random part of the motion, one draw per step, unknown and never computed |
+| $Q_k$ | $n\times n$ | **process noise covariance** — the covariance of $w_k$; how big that random part is |
+| $H_k$ | $m\times n$ | **measurement matrix** — row $j$ says which states combine to produce reading $j$ |
+| $v_k$ | $\mathbb{R}^m$ | **measurement noise** — the random error on this reading, one draw per step, unknown and never computed |
+| $R_k$ | $m\times m$ | **measurement noise covariance** — the covariance of $v_k$ |
+| $I$ | $n\times n$ | identity matrix |
+
+$w_k$ and $v_k$ appear only in the two model statements below, never in the five
+equations. You never know their values — that is the point of them. Only their
+covariances $Q_k$ and $R_k$ reach the filter.
+
+### What $F_k$ and $B_k$ actually are — a 1-D example
+
+Take the smallest useful state: height and climb rate, with commanded vertical
+acceleration as the input. So $n = 2$, $p = 1$:
+
+```math
+x_k = \begin{bmatrix} h \\ \dot{h} \end{bmatrix}, \qquad u_k = \ddot{h}
+```
+
+In one step of $\Delta t$ seconds, height gains climb-rate times $\Delta t$, and
+climb rate is unchanged if nothing is commanded. Written as a matrix, that is
+$F_k$. The commanded acceleration adds $\tfrac12 \ddot{h}\Delta t^2$ to height
+and $\ddot{h}\Delta t$ to climb rate, which is $B_k$:
+
+```math
+F_k = \begin{bmatrix} 1 & \Delta t \\ 0 & 1 \end{bmatrix},
+\qquad
+B_k = \begin{bmatrix} \tfrac12 \Delta t^{2} \\ \Delta t \end{bmatrix}
+```
+
+Read $F_k$ one row at a time, which is how you build one for a real state:
+**row 1** says new height = old height + $\Delta t \times$ old climb rate;
+**row 2** says new climb rate = old climb rate. The off-diagonal $\Delta t$ in
+row 1 is the entire physics in this example — it is what makes velocity feed
+position, and in N2.3 it is also the reason a position measurement can correct
+velocity at all.
 
 ### The two models, stated
 
@@ -41,6 +95,10 @@ These are N1.3's two models with linear-Gaussian bodies:
 $$x_k = F_k x_{k-1} + B_k u_k + w_k, \qquad w_k \sim \mathcal{N}(0, Q_k)$$
 
 $$z_k = H_k x_k + v_k, \qquad v_k \sim \mathcal{N}(0, R_k)$$
+
+Read them as sentences. First: *where the state goes* = dynamics + input +
+an unknown random kick. Second: *what the sensor reads* = some combination of
+states + an unknown random error.
 
 ### Transform — the five equations
 
@@ -85,8 +143,10 @@ algebraically identical form that cannot do this:
 
 $$P_{k\mid k} = (I - K_k H_k)\,P_{k\mid k-1}\,(I - K_k H_k)^\top + K_k R_k K_k^\top$$
 
-Both terms have the shape $M X M^\top$ with $X$ positive semi-definite, so the
-result stays symmetric PSD whatever the arithmetic does. One extra matrix
+Both terms have the shape $M X M^\top$ — where $M$ and $X$ are just placeholders
+for whatever sits in those positions, here $(I - KH)$ with $P$, and $K$ with $R$
+— and $M X M^\top$ is symmetric positive semi-definite whenever $X$ is. So the
+result stays a legal covariance whatever the arithmetic does. One extra matrix
 product. Use it.
 
 ### Failure symptom
@@ -130,8 +190,11 @@ second job gets tested.
 - $R$ — the sensor's own noise. Read it off the datasheet, or log the sensor at rest and take the variance. Reasonably objective.
 - $Q$ — everything the motion model leaves out: unmodelled acceleration, wind, bias drift, linearisation error. Not objective. This is the main tuning surface of a real filter.
 
-Rate dependence: a continuous-time process noise density $Q_c$ becomes, over a
-short step $\Delta t$,
+Rate dependence. One new symbol: $Q_c$, the **continuous-time process noise
+density** ($n\times n$), the rate at which the motion model accumulates
+uncertainty *per second*. It is the physical property of the vehicle and does
+not depend on how fast you run the filter. $Q_k$ is what the filter actually
+uses for one step of $\Delta t$ seconds, and comes from it:
 
 $$Q_k \approx Q_c\,\Delta t$$
 
@@ -158,8 +221,10 @@ corrected by that measurement, however long the filter runs.
 
 | Symbol | Type | Meaning |
 |---|---|---|
-| $\mathcal{O}$ | $mn\times n$ | **observability matrix** |
-| $n$ | scalar | number of states |
+| $\mathcal{O}$ | $mn\times n$ | **observability matrix** — $H$ stacked with $H$ after one step of dynamics, two steps, and so on |
+| $d$ | $\mathbb{R}^n$ | a direction in state space — a combination of states, e.g. "pitch plus a bit of accel bias" |
+
+$n$, $m$, $F$ and $H$ are as defined in N2.1.
 
 ### Transform
 
