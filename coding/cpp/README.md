@@ -4,7 +4,8 @@ Hands-on C++17 practice, building toward robotics work with ROS, MAVLink and dro
 
 ## Layout
 
-- `src/basics/`: core language exercises (vectors, pointers, references, const)
+- `src/pointers/`: pointers, references, const, smart pointers
+- `src/containers/`: standard library containers (vectors)
 - `src/mavlink/`: systems topics (memory, RAII, move semantics, file descriptors, serial/UDP, threads and synchronisation)
 - `include/`: shared headers (`SerialPort`)
 

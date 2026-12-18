@@ -3,6 +3,9 @@ project(my_cpp)
 
 set(CMAKE_CXX_STANDARD 17)
 
+# std::thread needs pthreads linked in on Linux/GCC
+find_package(Threads REQUIRED)
+
 # Shared code, linked into every program
 add_library(serialport src/mavlink/SerialPort.cpp include/SerialPort.h)
 target_include_directories(serialport PUBLIC include)
@@ -26,34 +29,37 @@ set(PROGRAMS
         src/mavlink/day17_lock_guard.cpp
         src/mavlink/day18_cv.cpp
         src/mavlink/day19_thread_safe_queues.cpp
-        src/basics/vectors_1.cpp
-        src/basics/vectors_2.cpp
-        src/basics/vectors_3.cpp
-        src/basics/vectors_4.cpp
-        src/basics/vectors_5.cpp
-        src/basics/vectors_6.cpp
-        src/basics/vectors_7.cpp
-        src/basics/pointers_1.cpp
-        src/basics/pointers_2.cpp
-        src/basics/pointers_3.cpp
-        src/basics/pointers_4.cpp
-        src/basics/pointers_5.cpp
-        src/basics/pointers_6.cpp
-        src/basics/pointers_7.cpp
-        src/basics/pointers_8.cpp
-        src/basics/pointers_9.cpp
-        src/basics/pointers_10.cpp
-        src/basics/pointers_11.cpp
-        src/basics/smart_pointers_1.cpp
-        src/basics/smart_pointers_2.cpp
-        src/basics/smart_pointers_3.cpp
-        src/basics/smart_pointers_4.cpp
-        src/basics/smart_pointers_5.cpp)
+        src/containers/vectors_1.cpp
+        src/containers/vectors_2.cpp
+        src/containers/vectors_3.cpp
+        src/containers/vectors_4.cpp
+        src/containers/vectors_5.cpp
+        src/containers/vectors_6.cpp
+        src/containers/vectors_7.cpp
+        src/pointers/pointers_1.cpp
+        src/pointers/pointers_2.cpp
+        src/pointers/pointers_3.cpp
+        src/pointers/pointers_4.cpp
+        src/pointers/pointers_5.cpp
+        src/pointers/pointers_6.cpp
+        src/pointers/pointers_7.cpp
+        src/pointers/pointers_8.cpp
+        src/pointers/pointers_9.cpp
+        src/pointers/pointers_10.cpp
+        src/pointers/pointers_11.cpp
+        src/pointers/smart_pointers_1.cpp
+        src/pointers/smart_pointers_2.cpp
+        src/pointers/smart_pointers_3.cpp
+        src/pointers/smart_pointers_4.cpp
+        src/pointers/smart_pointers_5.cpp
+        src/concurrency/concurrency_1.cpp
+        src/concurrency/concurrency_2.cpp
+        src/concurrency/concurrency_3.cpp)
 
 foreach(src ${PROGRAMS})
     get_filename_component(name ${src} NAME_WE)   # day6_raii.cpp -> day6_raii
     add_executable(${name} ${src})
-    target_link_libraries(${name} PRIVATE serialport)
+    target_link_libraries(${name} PRIVATE serialport Threads::Threads)
 endforeach()
 
 # main.cpp keeps its old executable name

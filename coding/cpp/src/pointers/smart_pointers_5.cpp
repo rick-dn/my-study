@@ -136,7 +136,8 @@ void Sensor::report() const
     // STATION 3 (review): from owner_, get a shared_ptr called fc that
     // is safe to use (it will be empty if the Fc no longer exists).
     // TODO (1 line)
-    std::shared_ptr<Fc> fc = std::make_shared<Fc>(Sensor::owner_);
+    // std::shared_ptr<Fc> fc = std::make_shared<Fc>(Sensor::owner_);
+    auto fc = owner_.lock();
 
     if (fc) { std::cout << "  " << name << " -> reporting to " << fc->id << "\n"; }
     else    { std::cout << "  " << name << " -> no controller\n"; }
@@ -188,7 +189,7 @@ int main()
     {
         auto fc = std::make_shared<fixed::Fc>("FC-C");
         fc->sensor_ = std::make_shared<fixed::Sensor>("mag");
-        fc->sensor_->owner_ = sen;
+        fc->sensor_->owner_ = fc;
 
         kept = fc->sensor_;             // something else co-owns the sensor
         kept->report();                 // expect: mag -> reporting to FC-C
