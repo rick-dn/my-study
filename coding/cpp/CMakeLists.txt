@@ -54,7 +54,11 @@ set(PROGRAMS
         src/pointers/smart_pointers_5.cpp
         src/concurrency/concurrency_1.cpp
         src/concurrency/concurrency_2.cpp
-        src/concurrency/concurrency_3.cpp)
+        src/concurrency/concurrency_3.cpp
+        src/concurrency/concurrency_4.cpp
+        src/concurrency/concurrency_5.cpp
+        src/concurrency/concurrency_6.cpp
+        src/concurrency/concurrency_7.cpp)
 
 foreach(src ${PROGRAMS})
     get_filename_component(name ${src} NAME_WE)   # day6_raii.cpp -> day6_raii
